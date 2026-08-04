@@ -1,10 +1,10 @@
 <template>
-  <!-- 外设指挥中心 - 雷达、建图、RC、无人机服务、Foxglove 控制面板 -->
+  <!-- 外设指挥中心 - 雷达、建图、无人机服务、Foxglove 控制面板 -->
   <div class="control-panel" :class="{ connected: isConnected }">
     <div class="panel-header">
       <div class="header-left">
         <h3 class="panel-title">⚙️ 外设控制中心</h3>
-        <span class="panel-subtitle">雷达 · 建图 · RC · 无人机服务 · Foxglove</span>
+        <span class="panel-subtitle">雷达 · 建图 · 无人机服务 · Foxglove</span>
       </div>
       <div class="header-right">
         <span class="connection-status" :class="{ online: isConnected }">
@@ -13,6 +13,9 @@
         <span class="badge" :class="{ online: isConnected }">
           {{ isConnected ? '在线' : '连接中...' }}
         </span>
+        <button @click="manualRefresh" class="refresh-btn" :disabled="!isConnected">
+          🔄 刷新
+        </button>
       </div>
     </div>
 
@@ -26,7 +29,7 @@
             {{ lidarEnabled ? '已开启' : '已关闭' }}
           </span>
         </div>
-        <div class="checkbox-wrapper" @click="toggleLidar">
+        <div class="checkbox-wrapper" @click="toggleDevice('lidar')">
           <div class="checkbox" :class="{ 'checkbox-checked': lidarEnabled }">
             <span class="checkmark" v-if="lidarEnabled">✓</span>
           </div>
@@ -42,25 +45,9 @@
             {{ mappingEnabled ? '已开启' : '已关闭' }}
           </span>
         </div>
-        <div class="checkbox-wrapper" @click="toggleMapping">
+        <div class="checkbox-wrapper" @click="toggleDevice('mapping')">
           <div class="checkbox" :class="{ 'checkbox-checked': mappingEnabled }">
             <span class="checkmark" v-if="mappingEnabled">✓</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- RC 控制项 -->
-      <div class="control-item" :class="{ 'item-active': rcEnabled }">
-        <div class="item-info">
-          <span class="item-icon">🛰️</span>
-          <span class="item-label">RC</span>
-          <span class="item-status" :class="{ 'status-on': rcEnabled, 'status-off': !rcEnabled }">
-            {{ rcEnabled ? '已开启' : '已关闭' }}
-          </span>
-        </div>
-        <div class="checkbox-wrapper" @click="togglerc">
-          <div class="checkbox" :class="{ 'checkbox-checked': rcEnabled }">
-            <span class="checkmark" v-if="rcEnabled">✓</span>
           </div>
         </div>
       </div>
@@ -74,41 +61,25 @@
             {{ mavrosEnabled ? '已开启' : '已关闭' }}
           </span>
         </div>
-        <div class="checkbox-wrapper" @click="toggleMavros">
+        <div class="checkbox-wrapper" @click="toggleDevice('mavros')">
           <div class="checkbox" :class="{ 'checkbox-checked': mavrosEnabled }">
             <span class="checkmark" v-if="mavrosEnabled">✓</span>
           </div>
         </div>
       </div>
 
-      <!-- uav_odom_converter.service 控制项 -->
+      <!-- uav_fuel.service 控制项 -->
       <div class="control-item" :class="{ 'item-active': odomConverterEnabled }">
         <div class="item-info">
           <span class="item-icon">🔄</span>
-          <span class="item-label">uav_odom_converter</span>
+          <span class="item-label">uav_fuel</span>
           <span class="item-status" :class="{ 'status-on': odomConverterEnabled, 'status-off': !odomConverterEnabled }">
             {{ odomConverterEnabled ? '已开启' : '已关闭' }}
           </span>
         </div>
-        <div class="checkbox-wrapper" @click="toggleOdomConverter">
+        <div class="checkbox-wrapper" @click="toggleDevice('fuel')">
           <div class="checkbox" :class="{ 'checkbox-checked': odomConverterEnabled }">
             <span class="checkmark" v-if="odomConverterEnabled">✓</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- uav_switch_to_mavros.service 控制项 -->
-      <div class="control-item" :class="{ 'item-active': switchToMavrosEnabled }">
-        <div class="item-info">
-          <span class="item-icon">🔀</span>
-          <span class="item-label">uav_switch_to_mavros</span>
-          <span class="item-status" :class="{ 'status-on': switchToMavrosEnabled, 'status-off': !switchToMavrosEnabled }">
-            {{ switchToMavrosEnabled ? '已开启' : '已关闭' }}
-          </span>
-        </div>
-        <div class="checkbox-wrapper" @click="toggleSwitchToMavros">
-          <div class="checkbox" :class="{ 'checkbox-checked': switchToMavrosEnabled }">
-            <span class="checkmark" v-if="switchToMavrosEnabled">✓</span>
           </div>
         </div>
       </div>
@@ -122,14 +93,13 @@
             {{ foxgloveEnabled ? '已开启' : '已关闭' }}
           </span>
         </div>
-        <div class="checkbox-wrapper" @click="toggleFoxglove">
+        <div class="checkbox-wrapper" @click="toggleDevice('foxglove')">
           <div class="checkbox" :class="{ 'checkbox-checked': foxgloveEnabled }">
             <span class="checkmark" v-if="foxgloveEnabled">✓</span>
           </div>
         </div>
       </div>
     </div>
-    <!-- 状态摘要已去除 -->
   </div>
 </template>
 
@@ -139,132 +109,32 @@ export default {
   
   data() {
     return {
-      // 激光雷达开关状态
+      // 设备状态
       lidarEnabled: false,
-      // 建图功能开关状态
       mappingEnabled: false,
-      // RC开关状态
-      rcEnabled: false,
-      // uav_mavros.service 开关状态
       mavrosEnabled: false,
-      // uav_odom_converter.service 开关状态
       odomConverterEnabled: false,
-      // uav_switch_to_mavros.service 开关状态
-      switchToMavrosEnabled: false,
-      // Foxglove开关状态
       foxgloveEnabled: false,
       
-      // 连接状态标志
+      // 连接状态
       isConnected: false,
-      
-      // Server-Sent Events 连接对象
       eventSource: null,
-      
-      // 服务器端口号
       serverPort: '3000',
+      currentIp: null,
       
-      // 自动连接尝试的IP地址列表
       autoConnectAttempts: [
         'localhost',
         '127.0.0.1',
         window.location.hostname,
       ],
       
-      // 当前连接的IP
-      currentIp: null,
-      
-      // 是否正在手动重连
+      // 控制标志
       isReconnecting: false,
-      
-      // 重连定时器
       reconnectTimer: null,
-      
-      // 发送状态时的加载标志
       sending: false,
-
-      // 标记状态是否来自服务端，避免回写触发命令
-      isRemoteUpdate: false
-    }
-  },
-
-  computed: {
-    // 计算已开启的设备数量
-    activeCount() {
-      return [
-        this.lidarEnabled, 
-        this.mappingEnabled, 
-        this.rcEnabled, 
-        this.mavrosEnabled,
-        this.odomConverterEnabled,
-        this.switchToMavrosEnabled,
-        this.foxgloveEnabled
-      ].filter(Boolean).length
-    }
-  },
-
-  watch: {
-    // 监听雷达状态变化
-    lidarEnabled(newVal) {
-      console.log(`激光雷达 ${newVal ? '开启' : '关闭'}`)
-      this.$emit('lidar-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('lidar', newVal)
-      }
-    },
-    // 监听建图状态变化
-    mappingEnabled(newVal) {
-      console.log(`建图功能 ${newVal ? '开启' : '关闭'}`)
-      this.$emit('mapping-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('mapping', newVal)
-      }
-    },
-    // 监听RC状态变化
-    rcEnabled(newVal) {
-      console.log(`RC ${newVal ? '开启' : '关闭'}`)
-      this.$emit('rc-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('rc', newVal)
-      }
-    },
-    // 监听uav_mavros状态变化
-    mavrosEnabled(newVal) {
-      console.log(`uav_mavros ${newVal ? '开启' : '关闭'}`)
-      this.$emit('mavros-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('mavros', newVal)
-      }
-    },
-    // 监听uav_odom_converter状态变化
-    odomConverterEnabled(newVal) {
-      console.log(`uav_odom_converter ${newVal ? '开启' : '关闭'}`)
-      this.$emit('odom-converter-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('odom_converter', newVal)
-      }
-    },
-    // 监听uav_switch_to_mavros状态变化
-    switchToMavrosEnabled(newVal) {
-      console.log(`uav_switch_to_mavros ${newVal ? '开启' : '关闭'}`)
-      this.$emit('switch-to-mavros-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('switch_to_mavros', newVal)
-      }
-    },
-    // 监听Foxglove状态变化
-    foxgloveEnabled(newVal) {
-      console.log(`Foxglove ${newVal ? '开启' : '关闭'}`)
-      this.$emit('foxglove-change', newVal)
-      this.emitAllStatus()
-      if (this.isConnected && !this.isRemoteUpdate) {
-        this.sendDeviceStatus('foxglove', newVal)
-      }
+      isRemoteUpdate: false,      // 标记是否来自服务器推送
+      initialSyncDone: false,      // 初始同步是否完成
+      togglePending: false         // 防抖
     }
   },
 
@@ -280,56 +150,174 @@ export default {
   },
 
   methods: {
-    // 切换激光雷达状态
-    toggleLidar() {
-      this.lidarEnabled = !this.lidarEnabled
+    // ========== 用户点击切换设备 ==========
+    async toggleDevice(device) {
+      if (this.togglePending) {
+        console.log('操作进行中，请稍后...')
+        return
+      }
+      
+      if (!this.isConnected) {
+        console.error('未连接到服务器')
+        this.$emit('error', '未连接到服务器')
+        return
+      }
+      
+      if (!this.initialSyncDone) {
+        console.log('正在同步状态，请稍后再试')
+        return
+      }
+      
+      this.togglePending = true
+      
+      // 获取当前状态
+      let currentStatus = false
+      switch(device) {
+        case 'lidar': currentStatus = this.lidarEnabled; break
+        case 'mapping': currentStatus = this.mappingEnabled; break
+        case 'mavros': currentStatus = this.mavrosEnabled; break
+        case 'fuel': currentStatus = this.odomConverterEnabled; break
+        case 'foxglove': currentStatus = this.foxgloveEnabled; break
+        default: this.togglePending = false; return
+      }
+      
+      const newStatus = !currentStatus
+      console.log(`用户切换 ${device}: ${currentStatus} -> ${newStatus}`)
+      
+      // 发送指令到后端
+      const success = await this.sendDeviceStatus(device, newStatus)
+      
+      if (!success) {
+        console.error(`切换 ${device} 失败`)
+        this.$emit('error', `切换失败`)
+      }
+      
+      this.togglePending = false
     },
     
-    // 切换建图功能状态
-    toggleMapping() {
-      this.mappingEnabled = !this.mappingEnabled
+    // 发送设备状态到后端
+    async sendDeviceStatus(device, status) {
+      if (this.sending || !this.currentIp) return false
+      
+      this.sending = true
+      
+      try {
+        const response = await fetch(`http://${this.currentIp}:${this.serverPort}/api/device-status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            device: device,
+            status: status,
+            timestamp: new Date().toISOString()
+          })
+        })
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`)
+        }
+        
+        const data = await response.json()
+        console.log(`发送成功:`, data)
+        return true
+        
+      } catch (error) {
+        console.error(`发送失败:`, error)
+        return false
+      } finally {
+        this.sending = false
+      }
     },
-
-    // 切换RC状态
-    togglerc() {
-      this.rcEnabled = !this.rcEnabled
+    
+    // ========== 接收后端推送，更新UI ==========
+    updateUIFromServer(status) {
+      if (!status || typeof status !== 'object') return
+      
+      console.log('📡 收到服务器推送，更新UI:', status)
+      
+      this.isRemoteUpdate = true
+      
+      let changed = false
+      if (status.lidar !== undefined && this.lidarEnabled !== status.lidar) {
+        this.lidarEnabled = status.lidar
+        changed = true
+        console.log(`  激光雷达: ${status.lidar ? '开启' : '关闭'}`)
+      }
+      if (status.mapping !== undefined && this.mappingEnabled !== status.mapping) {
+        this.mappingEnabled = status.mapping
+        changed = true
+        console.log(`  建图功能: ${status.mapping ? '开启' : '关闭'}`)
+      }
+      if (status.mavros !== undefined && this.mavrosEnabled !== status.mavros) {
+        this.mavrosEnabled = status.mavros
+        changed = true
+        console.log(`  uav_mavros: ${status.mavros ? '开启' : '关闭'}`)
+      }
+      if (status.fuel !== undefined && this.odomConverterEnabled !== status.fuel) {
+        this.odomConverterEnabled = status.fuel
+        changed = true
+        console.log(`  uav_fuel: ${status.fuel ? '开启' : '关闭'}`)
+      }
+      if (status.foxglove !== undefined && this.foxgloveEnabled !== status.foxglove) {
+        this.foxgloveEnabled = status.foxglove
+        changed = true
+        console.log(`  Foxglove: ${status.foxglove ? '开启' : '关闭'}`)
+      }
+      
+      if (changed) {
+        this.emitAllStatus()
+      }
+      
+      this.isRemoteUpdate = false
     },
-
-    // 切换uav_mavros状态
-    toggleMavros() {
-      this.mavrosEnabled = !this.mavrosEnabled
-    },
-
-    // 切换uav_odom_converter状态
-    toggleOdomConverter() {
-      this.odomConverterEnabled = !this.odomConverterEnabled
-    },
-
-    // 切换uav_switch_to_mavros状态
-    toggleSwitchToMavros() {
-      this.switchToMavrosEnabled = !this.switchToMavrosEnabled
-    },
-
-    // 切换Foxglove状态
-    toggleFoxglove() {
-      this.foxgloveEnabled = !this.foxgloveEnabled
-    },
-
-    // 发射所有设备状态（用于批量更新）
+    
     emitAllStatus() {
       this.$emit('all-status-change', {
         lidar: this.lidarEnabled,
         mapping: this.mappingEnabled,
-        rc: this.rcEnabled,
         mavros: this.mavrosEnabled,
-        odom_converter: this.odomConverterEnabled,
-        switch_to_mavros: this.switchToMavrosEnabled,
+        fuel: this.odomConverterEnabled,
         foxglove: this.foxgloveEnabled
       })
     },
-
-    // ==================== 连接相关方法 ====================
     
+    // ========== 手动刷新（从后端获取最新状态） ==========
+    async manualRefresh() {
+      if (!this.currentIp) return
+      
+      console.log('🔄 手动刷新状态...')
+      await this.requestCurrentStatus()
+      this.$emit('info', '状态已刷新')
+    },
+    
+    async requestCurrentStatus() {
+      if (!this.currentIp) return
+      
+      try {
+        const response = await fetch(`http://${this.currentIp}:${this.serverPort}/api/device-status`, {
+          signal: AbortSignal.timeout(5000)
+        })
+        
+        if (!response.ok) {
+          throw new Error(`HTTP error! status: ${response.status}`)
+        }
+        
+        const status = await response.json()
+        console.log('获取到后端状态:', status)
+        
+        this.updateUIFromServer(status)
+        this.initialSyncDone = true
+        
+      } catch (error) {
+        console.error('获取状态失败:', error)
+        setTimeout(() => {
+          if (!this.initialSyncDone && this.isConnected) {
+            this.requestCurrentStatus()
+          }
+        }, 3000)
+      }
+    },
+    
+    // ========== SSE 连接 ==========
     async startAutoConnect() {
       for (let ip of this.autoConnectAttempts) {
         if (await this.testAndConnect(ip)) return
@@ -355,62 +343,59 @@ export default {
     },
     
     establishSSEConnection(ip) {
-      // 关闭现有连接
       this.closeConnection()
       
-      // 创建新连接
       this.eventSource = new EventSource(`http://${ip}:${this.serverPort}/events`)
       
       this.eventSource.onopen = () => {
-        console.log('SSE连接已打开')
+        console.log('✅ SSE连接已打开')
         this.isConnected = true
         this.isReconnecting = false
+        // 连接成功后立即获取当前状态
+        this.requestCurrentStatus()
       }
       
+      // ========== 关键：接收服务器推送的消息 ==========
       this.eventSource.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data)
-          console.log('收到服务器消息:', data)
-          // 可以根据需要处理服务器下发的状态更新
-          // 例如：如果服务器下发设备状态，可以更新本地状态
-          if (data.type === 'device-status') {
-            this.updateDeviceStatus(data)
-          } else if (data.type === 'all-device-status' && data.status) {
-            this.applyStatusUpdate(data.status)
-          } else if (data.type === 'service-status' && data.status) {
-            this.applyStatusUpdate(data.status)
+          console.log('📨 收到SSE消息:', data)
+          
+          // 处理服务状态推送（后端每秒推送一次）
+          if (data.type === 'service-status' && data.status) {
+            // 自动更新UI
+            this.updateUIFromServer(data.status)
+          }
+          // 处理单个设备状态更新
+          else if (data.type === 'device-status' && data.device !== undefined) {
+            this.updateUIFromServer({ [data.device]: data.status })
+          }
+          // 处理批量状态更新
+          else if (data.type === 'all-device-status' && data.status) {
+            this.updateUIFromServer(data.status)
           }
         } catch (error) {
-          console.error('解析数据失败:', error)
+          console.error('解析SSE消息失败:', error)
         }
       }
       
       this.eventSource.onerror = (error) => {
-        console.log('SSE连接错误:', error)
-        
-        // 更新连接状态
+        console.log('❌ SSE连接错误:', error)
         this.isConnected = false
+        this.initialSyncDone = false
         
-        // 检查EventSource的readyState
         if (this.eventSource && this.eventSource.readyState === EventSource.CLOSED) {
           console.log('连接已关闭，尝试重连...')
           this.handleReconnection()
-        } else if (this.eventSource && this.eventSource.readyState === EventSource.CONNECTING) {
-          console.log('正在尝试重连...')
         }
       }
     },
     
     handleReconnection() {
-      // 避免重复重连
       if (this.isReconnecting) return
-      
       this.isReconnecting = true
-      
-      // 关闭当前连接
       this.closeConnection()
       
-      // 使用定时器重连，避免过于频繁
       if (this.reconnectTimer) {
         clearTimeout(this.reconnectTimer)
       }
@@ -418,150 +403,23 @@ export default {
       this.reconnectTimer = setTimeout(() => {
         console.log('尝试重新连接...')
         if (this.currentIp) {
-          // 先尝试使用之前的IP
           this.testAndConnect(this.currentIp).then(success => {
-            if (!success) {
-              // 如果之前的IP失败，遍历所有IP
-              this.startAutoConnect()
-            }
+            if (!success) this.startAutoConnect()
           })
         } else {
           this.startAutoConnect()
         }
         this.isReconnecting = false
-      }, 3000) // 3秒后重连
+      }, 3000)
     },
     
     closeConnection() {
       if (this.eventSource) {
-        // 移除所有事件监听器
         this.eventSource.onopen = null
         this.eventSource.onmessage = null
         this.eventSource.onerror = null
         this.eventSource.close()
         this.eventSource = null
-      }
-    },
-
-    // ==================== 设备状态发送方法 ====================
-    
-    // 向后端发送设备状态
-    async sendDeviceStatus(device, status) {
-      // 避免重复发送
-      if (this.sending || !this.currentIp) return
-      
-      this.sending = true
-      
-      try {
-        const response = await fetch(`http://${this.currentIp}:${this.serverPort}/api/device-status`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            device: device,
-            status: status,
-            timestamp: new Date().toISOString()
-          })
-        })
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        
-        const data = await response.json()
-        console.log(`设备状态发送成功: ${device} = ${status}`, data)
-        
-      } catch (error) {
-        console.error(`发送设备状态失败 (${device}):`, error)
-      } finally {
-        this.sending = false
-      }
-    },
-
-    // 批量发送所有设备状态
-    async sendAllStatus() {
-      if (!this.currentIp) return
-      
-      const status = {
-        lidar: this.lidarEnabled,
-        mapping: this.mappingEnabled,
-        rc: this.rcEnabled,
-        mavros: this.mavrosEnabled,
-        odom_converter: this.odomConverterEnabled,
-        switch_to_mavros: this.switchToMavrosEnabled,
-        foxglove: this.foxgloveEnabled,
-        timestamp: new Date().toISOString()
-      }
-      
-      try {
-        const response = await fetch(`http://${this.currentIp}:${this.serverPort}/api/all-device-status`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(status)
-        })
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`)
-        }
-        
-        const data = await response.json()
-        console.log('所有设备状态发送成功', data)
-        
-      } catch (error) {
-        console.error('发送所有设备状态失败:', error)
-      }
-    },
-
-    // 根据服务器下发的消息更新设备状态
-    updateDeviceStatus(data) {
-      if (!data || data.device === undefined) return
-      this.applyStatusUpdate({ [data.device]: data.status })
-    },
-
-    // 应用服务器下发的批量状态，避免回写触发命令
-    applyStatusUpdate(status) {
-      if (!status || typeof status !== 'object') return
-      this.isRemoteUpdate = true
-      if (status.lidar !== undefined) this.lidarEnabled = status.lidar
-      if (status.mapping !== undefined) this.mappingEnabled = status.mapping
-      if (status.rc !== undefined) this.rcEnabled = status.rc
-      if (status.mavros !== undefined) this.mavrosEnabled = status.mavros
-      if (status.odom_converter !== undefined) this.odomConverterEnabled = status.odom_converter
-      if (status.switch_to_mavros !== undefined) this.switchToMavrosEnabled = status.switch_to_mavros
-      if (status.foxglove !== undefined) this.foxgloveEnabled = status.foxglove
-      this.isRemoteUpdate = false
-    },
-
-    // 重置所有开关
-    resetAll() {
-      this.lidarEnabled = false
-      this.mappingEnabled = false
-      this.rcEnabled = false
-      this.mavrosEnabled = false
-      this.odomConverterEnabled = false
-      this.switchToMavrosEnabled = false
-      this.foxgloveEnabled = false
-      // 发送重置后的状态
-      if (this.isConnected) {
-        this.sendAllStatus()
-      }
-    },
-
-    // 批量设置状态
-    setAllStatus(status) {
-      if (status.lidar !== undefined) this.lidarEnabled = status.lidar
-      if (status.mapping !== undefined) this.mappingEnabled = status.mapping
-      if (status.rc !== undefined) this.rcEnabled = status.rc
-      if (status.mavros !== undefined) this.mavrosEnabled = status.mavros
-      if (status.odom_converter !== undefined) this.odomConverterEnabled = status.odom_converter
-      if (status.switch_to_mavros !== undefined) this.switchToMavrosEnabled = status.switch_to_mavros
-      if (status.foxglove !== undefined) this.foxgloveEnabled = status.foxglove
-      // 发送批量设置后的状态
-      if (this.isConnected) {
-        this.sendAllStatus()
       }
     }
   }
@@ -569,7 +427,7 @@ export default {
 </script>
 
 <style scoped>
-/* 控制面板容器 - 现代卡片风格 */
+/* 保持原有样式不变 */
 .control-panel {
   background: white;
   border-radius: 24px;
@@ -581,13 +439,11 @@ export default {
   transition: all 0.3s ease;
 }
 
-/* 连接成功时的样式 */
 .control-panel.connected {
   border-color: #4caf50;
   box-shadow: 0 10px 30px rgba(76, 175, 80, 0.1);
 }
 
-/* 面板头部 */
 .panel-header {
   margin-bottom: 24px;
   padding-bottom: 16px;
@@ -626,7 +482,6 @@ export default {
   font-weight: 500;
 }
 
-/* 连接状态指示 */
 .connection-status {
   font-size: 13px;
   color: #64748b;
@@ -652,7 +507,28 @@ export default {
   color: white;
 }
 
-/* 控制项容器 */
+.refresh-btn {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 30px;
+  border: 1px solid #cbd5e1;
+  background: white;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+.refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .control-items {
   display: flex;
   flex-direction: column;
@@ -660,7 +536,6 @@ export default {
   margin-bottom: 24px;
 }
 
-/* 单个控制项 */
 .control-item {
   display: flex;
   align-items: center;
@@ -684,7 +559,6 @@ export default {
   border-color: #3b82f6;
 }
 
-/* 左侧信息区域 */
 .item-info {
   display: flex;
   align-items: center;
@@ -705,7 +579,6 @@ export default {
   min-width: 100px;
 }
 
-/* 状态标签 */
 .item-status {
   font-size: 13px;
   padding: 4px 10px;
@@ -726,7 +599,6 @@ export default {
   background: #f1f5f9;
 }
 
-/* 复选框容器 */
 .checkbox-wrapper {
   display: flex;
   align-items: center;
@@ -735,7 +607,6 @@ export default {
   padding: 4px;
 }
 
-/* 自定义复选框 */
 .checkbox {
   width: 28px;
   height: 28px;
@@ -777,93 +648,22 @@ export default {
   }
 }
 
-/* 底部摘要 */
-.panel-footer {
-  /* 已去除底部摘要，无样式 */
-  display: none;
-}
-
-/* 网格布局的状态摘要 */
-.summary-grid {
-  display: none;
-}
-
-.summary-item {
-  display: none;
-}
-
-.summary-label {
-  display: none;
-}
-
-.summary-value {
-  display: none;
-}
-
-.summary-value.active {
-  display: none;
-}
-
-/* 总计状态 */
-.summary-total {
-  display: none;
-}
-
-/* 响应式适配 */
 @media (max-width: 600px) {
   .control-panel {
     margin: 10px;
     padding: 18px;
     max-width: 100%;
   }
-
-  .panel-title {
-    font-size: 18px;
-  }
-
-  .panel-subtitle {
-    font-size: 12px;
-  }
-
   .item-label {
     min-width: 80px;
     font-size: 15px;
   }
-
   .item-icon {
     font-size: 20px;
   }
-
-  .item-status {
-    font-size: 12px;
-    padding: 3px 8px;
-  }
-
   .checkbox {
     width: 24px;
     height: 24px;
   }
-
-  /* 已移除底部摘要相关响应式样式 */
-}
-
-@media (max-width: 480px) {
-  /* 已移除底部摘要相关响应式样式 */
-  .item-label {
-    min-width: 70px;
-  }
-}
-
-@media (max-width: 360px) {
-  .item-info {
-    gap: 6px;
-  }
-  
-  .item-label {
-    min-width: 60px;
-    font-size: 14px;
-  }
-  
-  /* 移除底部摘要相关响应式样式 */
 }
 </style>
